@@ -323,14 +323,41 @@ button.box:hover {
         animation: none
     }
 }
+#login{position:fixed;inset:0;z-index:9;background:var(--k);display:grid;place-items:center;overflow:auto;padding:20px}#login[hidden]{display:none}
+#login form{width:min(380px,100%);display:grid;gap:12px}
 </style>
 </head>
 <body>
+<div id="login"><form onsubmit="return false"><h1>Sure<span style="color:var(--r)">Sense</span></h1><p>Sign in with a verified email.</p>
+<label>Email<input type="email" id="em" autocomplete="email"></label><label>Password (6 characters or more)<input type="password" id="pw" autocomplete="current-password"></label>
+<button class="btn go" type="submit" onclick="auth('in')">Log in</button><button class="btn" type="button" onclick="auth('up')">Create account</button>
+<button class="btn" type="button" onclick="auth('reset')">Forgot password</button><p id="msg" aria-live="polite"></p></form></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script>
+// PASTE YOUR FIREBASE VALUES HERE
+const FIREBASE={apiKey:"PASTE_API_KEY",authDomain:"PASTE_AUTH_DOMAIN",projectId:"PASTE_PROJECT_ID",appId:"PASTE_APP_ID"};
+const say=t=>document.getElementById('msg').textContent=t,gate=open=>document.getElementById('login').hidden=open;
+let fa=null,busy=false;
+if(!window.firebase)say('Sign-in could not load. Check your internet.');
+else if(FIREBASE.apiKey.startsWith('PASTE'))say('Sign-in is not set up yet: add your Firebase values.');
+else{firebase.initializeApp(FIREBASE);fa=firebase.auth();fa.onAuthStateChanged(u=>{if(!busy)gate(!!(u&&u.emailVerified))})}
+async function auth(mode){if(!fa)return;const e=document.getElementById('em').value.trim(),p=document.getElementById('pw').value;
+if(!e||(mode!='reset'&&!p))return say('Enter your email'+(mode=='reset'?'.':' and password.'));
+busy=true;say('Please wait…');
+try{if(mode=='reset'){await fa.sendPasswordResetEmail(e);say('If that email has an account, a reset link has been sent.')}
+else if(mode=='up'){const c=await fa.createUserWithEmailAndPassword(e,p);await c.user.sendEmailVerification();await fa.signOut();say('Check your inbox and spam folder, click the verification link, then press Log in.')}
+else{const c=await fa.signInWithEmailAndPassword(e,p);await c.user.reload();
+if(fa.currentUser.emailVerified){say('');gate(true)}else{await c.user.sendEmailVerification().catch(()=>{});await fa.signOut();say('Email not verified yet. Click the link in your inbox, then log in again.')}}}
+catch(x){say({'auth/email-already-in-use':'This email already has an account. Press Log in.','auth/invalid-email':'That email address is not valid.','auth/weak-password':'Use at least 6 characters.','auth/invalid-credential':'Wrong email or password.','auth/too-many-requests':'Too many attempts. Try again later.'}[x.code]||x.message)}
+busy=false}
+function logout(){if(fa)fa.signOut().then(()=>gate(false))}
+</script>
 <nav>
 <b>Sure<span style="color:var(--r)">Sense</span>
 </b>
 <div id="menu">
-</div>
+</div><button onclick="logout()">Log out</button>
 </nav>
 <main>
 <section id="Home">
@@ -377,12 +404,13 @@ button.box:hover {
 <p>Likely, unlikely, or not sure.</p>
 </div>
 </div>
-<p class="warn">Research prototype, not a medical diagnosis. Nothing you type is saved or sent anywhere.</p>
+<p class="warn">Research prototype, not a medical diagnosis. Health values and reports are not saved or sent. Your sign-in email is stored by Google Firebase.</p>
 </section>
 <section id="Predict">
 <h2>Check a patient</h2>
 <div class="tabs" id="tabs">
 </div>
+<div class="box" style="margin-bottom:12px"><label for="rep"><b style="color:var(--g)">Upload a report</b> (PDF or photo), or type the values below. Choose the disease first. Your file is read on your device and is not uploaded.</label><input type="file" id="rep" accept=".pdf,image/*" onchange="upload(this)"><p id="rstat" aria-live="polite"></p></div>
 <button class="btn" onclick="sample()">Fill a sample patient</button>
 <button class="btn" onclick="clearForm()">Clear</button>
 <div class="box">
@@ -587,6 +615,49 @@ pick('Heart');
 whatif();
 show('Home');
 live();
+</script>
+<script>
+const PDF='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/',OCR='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+const load=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(Error('Could not load the reader. Check your internet.'));document.head.appendChild(s)});
+async function ocr(img){if(!window.Tesseract)await load(OCR);return(await Tesseract.recognize(img,'eng')).data.text}
+async function readReport(file){
+if(!/pdf$/i.test(file.name))return ocr(file);
+if(!window.pdfjsLib){await load(PDF+'pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc=PDF+'pdf.worker.min.js'}
+const doc=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;let all='';
+for(let n=1;n<=Math.min(doc.numPages,4);n++){const pg=await doc.getPage(n),items=(await pg.getTextContent()).items,rows={};
+for(const i of items)if(i.str.trim())(rows[Math.round(i.transform[5]/4)]??=[]).push(i);
+let t=Object.keys(rows).sort((a,b)=>b-a).map(k=>rows[k].sort((a,b)=>a.transform[4]-b.transform[4]).map(i=>i.str).join(' ')).join('\n');
+if(t.length<30){const v=pg.getViewport({scale:2}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;await pg.render({canvasContext:c.getContext('2d'),viewport:v}).promise;t=await ocr(c)}
+all+=t+'\n'}return all}
+const A={age:'age',Age:'age',Sex:'sex|gender',
+Pregnancies:'pregnancies|gravida',Glucose:'(?:plasma |blood )?glucose|ogtt',BloodPressure:'blood pressure|bp',SkinThickness:'(?:triceps )?skin ?(?:fold )?thickness',Insulin:'insulin',BMI:'bmi|body mass index',DiabetesPedigreeFunction:'(?:diabetes )?pedigree(?: function)?',
+RestingBP:'resting ?bp|resting blood pressure|blood pressure|bp',Cholesterol:'(?:total |serum )?cholesterol',FastingBS:'fasting (?:blood )?(?:sugar|glucose)|fasting ?bs|fbs',MaxHR:'max(?:imum)? ?(?:hr|heart rate)',Oldpeak:'old ?peak|st depression',
+ChestPainType:'chest pain(?: type)?',RestingECG:'resting ?ecg',ExerciseAngina:'exercise[- ]?(?:induced )?angina',ST_Slope:'st[_ ]?slope',
+bp:'blood pressure|bp',sg:'specific gravity',al:'(?:urine )?albumin',su:'(?:urine )?sugar',rbc:'(?:urine )?(?:rbc|red blood cells)',pc:'pus cells?(?! clumps)',pcc:'pus cell clumps',ba:'bacteria',bgr:'random (?:blood )?(?:glucose|sugar)',bu:'(?:blood )?urea',sc:'(?:serum )?creatinine',sod:'sodium',pot:'potassium',hemo:'ha?emoglobin|hb',pcv:'packed cell volume|pcv|ha?ematocrit',wc:'(?:total )?(?:wbc|white (?:blood )?cell)(?: count)?',rc:'(?:rbc|red (?:blood )?cell) count',htn:'hypertension',dm:'diabetes(?: mellitus)?',cad:'coronary artery disease',appet:'appetite',pe:'pedal (?:o?edema)',ane:'ana?emia'};
+const CAT={Sex:{M:'\\bmale\\b',F:'female'},ChestPainType:{ASY:'asy|asymptomatic',ATA:'ata\\b|atypical',NAP:'nap\\b|non[- ]anginal',TA:'ta\\b|typical'},RestingECG:{LVH:'lvh',ST:'st\\b',Normal:'normal'},ExerciseAngina:{Y:'y\\b|yes',N:'n\\b|no\\b'},ST_Slope:{Up:'up',Flat:'flat',Down:'down'}};
+function after(lines,key,skip){const re=new RegExp('(?:^|[^a-z])(?:'+A[key]+')(?![a-z])','i');
+return lines.filter(l=>!(skip&&skip.test(l))&&re.test(l)).map(l=>l.slice(l.search(re)).replace(re,' ').replace(/\([^)]*\)/g,' ').replace(/\b\d\s*-?\s*(?:hr|hour)s?\b/ig,' ').replace(/^[\s:=\-.|]+/,''))}
+function parse(text,name){const lines=text.replace(/(\d),(?=\d{3}\b)/g,'$1').split('\n'),m=M[name],v={},cats={},warn=[];
+const skips={Glucose:/hba1c|average|urine/i,bp:/pulse/i,al:/serum|g\/dl|ratio|micro/i,su:/fasting|random|blood/i,rbc:/count|million/i,hemo:/a1c|hba/i,dm:/pedigree/i,Cholesterol:/hdl|ldl|vldl|ratio/i,Age:/gest/i};
+for(const c of m.cols){if(m.cat.some(k=>c.startsWith(k+'_')))continue;
+if(m.opts[c]){for(const r of after(lines,c,skips[c])){const s=r.toLowerCase().replace(/^not\s+present/,'notpresent').replace(/^absent/,'notpresent'),i=m.opts[c].findIndex(o=>s.startsWith(o));if(i>=0){v[c]=i;break}}continue}
+if(!A[c]){if(name!="Breast cancer")continue;A[c]=c}
+for(const r of after(lines,c,skips[c])){if(/mmol|µmol|umol/i.test(r)){warn.push(c+' uses different units, so it was not filled');break}
+if(c=='FastingBS'){const x=r.match(/^(yes|no)\b|^\d+(\.\d+)?/i);if(x){v[c]=/yes/i.test(x[0])?1:/no/i.test(x[0])?0:+x[0]<=1?+x[0]:+x[0]>120?1:0;break}continue}
+if((c=='al'||c=='su')&&/^(nil|negative)/i.test(r)){v[c]=0;break}
+const bp=r.match(/^(\d{2,3})\s*\/\s*(\d{2,3})/);let x=r.match(/^-?\d+(\.\d+)?/);
+if(bp&&(c=='BloodPressure'||c=='bp'))x=[bp[2]];else if(bp&&c=='RestingBP')x=[bp[1]];if(!x)continue;let n=+x[0];
+if((c=='al'||c=='su')&&!(Number.isInteger(n)&&n<=5))continue;if(c=='wc'&&n<100)n*=1000;v[c]=n;break}}
+for(const k of m.cat)for(const r of after(lines,k)){const o=Object.keys(CAT[k]).find(o=>new RegExp('^(?:'+CAT[k][o]+')','i').test(r));if(o){cats[k]=o;break}}
+return{v,cats,warn}}
+async function upload(input){const file=input.files[0];if(!file)return;const s=$('rstat'),name=cur;s.textContent='Reading the report…';fields();
+try{const text=await readReport(file);if(cur!=name)return;const{v,cats,warn}=parse(text,name);let n=0,miss=[];
+document.querySelectorAll('#form [data-c]').forEach(e=>{const c=e.dataset.c;if(v[c]!==undefined){e.value=v[c];e.style.borderColor='var(--g)';n++}else miss.push(M[name].names[c]||c)});
+document.querySelectorAll('#form [data-g]').forEach(e=>{const k=e.dataset.g;e.add(new Option('Choose',''),0);e.value=cats[k]||'';if(cats[k]){e.style.borderColor='var(--g)';n++}else{e.style.borderColor='var(--r)';miss.push(k)}});
+s.textContent=n?`Filled ${n} values (green). Compare each one with your report, then press Predict. `+(miss.length?'Not found: '+miss.join(', ')+'. ':'')+warn.join('. '):`No ${name} values were found. Check the disease tab and use a clear report, or type the values.`}
+catch(e){s.textContent='Could not read this file. '+e.message+' You can type the values instead.'}input.value=''}
+const oldPredict=predict;predict=()=>{if([...document.querySelectorAll('#form [data-g]')].some(e=>e.value==='')){$('out').innerHTML='<p>Please choose the values marked in red.</p>';return}oldPredict()};
+const oldPick=pick;pick=n=>{$('rstat').textContent='';oldPick(n)};
 </script>
 </body>
 </html>
