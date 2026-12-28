@@ -323,41 +323,15 @@ button.box:hover {
         animation: none
     }
 }
-#login{position:fixed;inset:0;z-index:9;background:var(--k);display:grid;place-items:center;overflow:auto;padding:20px}#login[hidden]{display:none}
-#login form{width:min(380px,100%);display:grid;gap:12px}
 </style>
 </head>
 <body>
-<div id="login"><form onsubmit="return false"><h1>Sure<span style="color:var(--r)">Sense</span></h1><p>Sign in with a verified email.</p>
-<label>Email<input type="email" id="em" autocomplete="email"></label><label>Password (6 characters or more)<input type="password" id="pw" autocomplete="current-password"></label>
-<button class="btn go" type="submit" onclick="auth('in')">Log in</button><button class="btn" type="button" onclick="auth('up')">Create account</button>
-<button class="btn" type="button" onclick="auth('reset')">Forgot password</button><p id="msg" aria-live="polite"></p></form></div>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script>
-// PASTE YOUR FIREBASE VALUES HERE
-const FIREBASE={apiKey:"PASTE_API_KEY",authDomain:"PASTE_AUTH_DOMAIN",projectId:"PASTE_PROJECT_ID",appId:"PASTE_APP_ID"};
-const say=t=>document.getElementById('msg').textContent=t,gate=open=>document.getElementById('login').hidden=open;
-let fa=null,busy=false;
-if(!window.firebase)say('Sign-in could not load. Check your internet.');
-else if(FIREBASE.apiKey.startsWith('PASTE'))say('Sign-in is not set up yet: add your Firebase values.');
-else{firebase.initializeApp(FIREBASE);fa=firebase.auth();fa.onAuthStateChanged(u=>{if(!busy)gate(!!(u&&u.emailVerified))})}
-async function auth(mode){if(!fa)return;const e=document.getElementById('em').value.trim(),p=document.getElementById('pw').value;
-if(!e||(mode!='reset'&&!p))return say('Enter your email'+(mode=='reset'?'.':' and password.'));
-busy=true;say('Please wait…');
-try{if(mode=='reset'){await fa.sendPasswordResetEmail(e);say('If that email has an account, a reset link has been sent.')}
-else if(mode=='up'){const c=await fa.createUserWithEmailAndPassword(e,p);await c.user.sendEmailVerification();await fa.signOut();say('Check your inbox and spam folder, click the verification link, then press Log in.')}
-else{const c=await fa.signInWithEmailAndPassword(e,p);await c.user.reload();
-if(fa.currentUser.emailVerified){say('');gate(true)}else{await c.user.sendEmailVerification().catch(()=>{});await fa.signOut();say('Email not verified yet. Click the link in your inbox, then log in again.')}}}
-catch(x){say({'auth/email-already-in-use':'This email already has an account. Press Log in.','auth/invalid-email':'That email address is not valid.','auth/weak-password':'Use at least 6 characters.','auth/invalid-credential':'Wrong email or password.','auth/too-many-requests':'Too many attempts. Try again later.'}[x.code]||x.message)}
-busy=false}
-function logout(){if(fa)fa.signOut().then(()=>gate(false))}
-</script>
+
 <nav>
 <b>Sure<span style="color:var(--r)">Sense</span>
 </b>
 <div id="menu">
-</div><button onclick="logout()">Log out</button>
+</div>
 </nav>
 <main>
 <section id="Home">
@@ -404,7 +378,7 @@ function logout(){if(fa)fa.signOut().then(()=>gate(false))}
 <p>Likely, unlikely, or not sure.</p>
 </div>
 </div>
-<p class="warn">Research prototype, not a medical diagnosis. Health values and reports are not saved or sent. Your sign-in email is stored by Google Firebase.</p>
+<p class="warn">Research prototype, not a medical diagnosis. Nothing you type or upload is saved or sent anywhere.</p>
 </section>
 <section id="Predict">
 <h2>Check a patient</h2>
